@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>知识库管理 - 判例寻踪</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-container">
+    <!-- 左侧边栏 -->
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <div class="logo-icon">📚</div>
+                <div class="logo-text">知识库管理</div>
+            </div>
+        </div>
+        
+        <div class="sidebar-footer">
+            <button class="back-btn" onclick="window.location.href='index.html'">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M19 12H5M12 19l-7-7 7-7" stroke-width="2"/>
+                </svg>
+                返回主页
+            </button>
+        </div>
+    </div>
+    
+    <!-- 主内容区 -->
+    <div class="main-content">
+        <div class="main-header">
+            <h1 class="page-title">📚 个人知识库</h1>
+            <div class="header-actions">
+                <button class="icon-btn" onclick="refreshKnowledgeList()" title="刷新">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M21 2v6h-6M3 22v-6h6M21 12A9 9 0 003 12" stroke-width="2"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+        
+        <div class="content-area">
+            <div class="knowledge-page">
+                <!-- 上传区域 -->
+                <div class="upload-section">
+                    <h2 class="section-title">📤 上传文档</h2>
+                    <div class="upload-area" id="uploadArea">
+                        <div class="upload-icon">📁</div>
+                        <div class="upload-text">拖拽文件到此处或点击上传</div>
+                        <div class="upload-hint">支持 PDF、DOCX、TXT 格式</div>
+                        <input type="file" id="fileInput" accept=".pdf,.docx,.txt,.doc" style="display: none;">
+                    </div>
+                    <div class="upload-progress" id="uploadProgress" style="display: none;">
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progressFill"></div>
+                        </div>
+                        <div class="progress-text" id="progressText">上传中...</div>
+                    </div>
+                </div>
+                
+                <!-- 文档列表 -->
+                <div class="documents-section">
+                    <h2 class="section-title">📄 我的文档</h2>
+                    <div class="documents-grid" id="documentsGrid">
+                        <!-- 动态加载 -->
+                    </div>
+                </div>
+                
+                <!-- 测试检索 -->
+                <div class="test-section">
+                    <h2 class="section-title">🔍 测试检索</h2>
+                    <div class="test-search">
+                        <textarea 
+                            id="testQuery" 
+                            placeholder="输入查询内容，测试检索效果..."
+                            rows="3"
+                        ></textarea>
+                        <div class="test-actions">
+                            <select id="topKSelect">
+                                <option value="3">Top 3</option>
+                                <option value="5">Top 5</option>
+                                <option value="10">Top 10</option>
+                            </select>
+                            <button class="test-btn" onclick="testSearch()">检索</button>
+                        </div>
+                    </div>
+                    <div class="search-results" id="searchResults">
+                        <!-- 动态加载 -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.knowledge-page {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 32px;
+}
+
+.upload-section,
+.documents-section,
+.test-section {
+    margin-bottom: 40px;
+}
+
+.section-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    color: var(--text-primary);
+}
+
+.upload-area {
+    border: 2px dashed var(--border-color);
+    border-radius: 12px;
+    padding: 48px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.upload-area:hover {
+    border-color: var(--accent-color);
+    background-color: rgba(139, 92, 246, 0.05);
+}
+
+.upload-area.dragover {
+    border-color: var(--accent-color);
+    background-color: rgba(139, 92, 246, 0.1);
+}
+
+.upload-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+}
+
+.upload-text {
+    font-size: 16px;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+}
+
+.upload-hint {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.upload-progress {
+    margin-top: 16px;
+}
+
+.progress-bar {
+    height: 8px;
+    background-color: var(--bg-tertiary);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 100%;
+    background: linear-gradient(135deg, var(--accent-color), #6366f1);
+    transition: width 0.3s ease;
+    width: 0%;
+}
+
+.progress-text {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.documents-grid {
+    display: grid;
+    gap: 16px;
+}
+
+.document-card {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    transition: all 0.2s ease;
+}
+
+.document-card:hover {
+    border-color: var(--accent-color);
+    transform: translateY(-2px);
+}
+
+.doc-icon {
+    width: 48px;
+    height: 48px;
+    background-color: var(--bg-tertiary);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+}
+
+.doc-info {
+    flex: 1;
+}
+
+.doc-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.doc-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.doc-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.delete-btn {
+    padding: 8px 12px;
+    background-color: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 6px;
+    color: #ef4444;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.delete-btn:hover {
+    background-color: rgba(239, 68, 68, 0.2);
+}
+
+.test-search {
+    background-color: var(--bg-secondary);
+    border-radius: 12px;
+    padding: 20px;
+    border: 1px solid var(--border-color);
+}
+
+.test-search textarea {
+    width: 100%;
+    background-color: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 12px;
+    color: var(--text-primary);
+    font-size: 14px;
+    resize: vertical;
+    margin-bottom: 12px;
+}
+
+.test-search textarea:focus {
+    outline: none;
+    border-color: var(--accent-color);
+}
+
+.test-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+}
+
+.test-actions select {
+    padding: 8px 16px;
+    background-color: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    color: var(--text-primary);
+    font-size: 14px;
+}
+
+.test-btn {
+    padding: 8px 24px;
+    background: linear-gradient(135deg, var(--accent-color), #6366f1);
+    border: none;
+    border-radius: 6px;
+    color: white;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.test-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
+}
+
+.search-results {
+    margin-top: 16px;
+}
+
+.result-card {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--accent-color);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+}
+
+.result-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.result-source {
+    font-size: 13px;
+    color: var(--accent-color);
+    font-weight: 500;
+}
+
+.result-score {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.result-content {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-muted);
+}
+
+.empty-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    opacity: 0.5;
+}
+
+.empty-text {
+    font-size: 15px;
+}
+</style>
+
+<script src="api-config.js"></script>
+<script>
+// 配置
+const API_BASE = API_CONFIG.API_BASE + '/api';
+const USER_ID = 'user_' + Date.now(); // 简单用户ID
+
+// 初始化
+document.addEventListener('DOMContentLoaded', () => {
+    initUploadArea();
+    loadKnowledgeList();
+});
+
+// 初始化上传区域
+function initUploadArea() {
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    
+    // 点击上传
+    uploadArea.addEventListener('click', () => fileInput.click());
+    
+    // 文件选择
+    fileInput.addEventListener('change', handleFileSelect);
+    
+    // 拖拽上传
+    uploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadArea.classList.add('dragover');
+    });
+    
+    uploadArea.addEventListener('dragleave', () => {
+        uploadArea.classList.remove('dragover');
+    });
+    
+    uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove('dragover');
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            uploadFile(files[0]);
+        }
+    });
+}
+
+// 处理文件选择
+function handleFileSelect(e) {
+    const file = e.target.files[0];
+    if (file) {
+        uploadFile(file);
+    }
+}
+
+// 上传文件
+async function uploadFile(file) {
+    const uploadProgress = document.getElementById('uploadProgress');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    
+    uploadProgress.style.display = 'block';
+    progressFill.style.width = '0%';
+    progressText.textContent = '正在上传...';
+    
+    try {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('userId', USER_ID);
+        formData.append('docName', file.name);
+        
+        // 模拟进度
+        let progress = 0;
+        const progressInterval = setInterval(() => {
+            progress += 10;
+            if (progress <= 90) {
+                progressFill.style.width = progress + '%';
+            }
+        }, 200);
+        
+        const response = await fetch(`${API_BASE}/upload`, {
+            method: 'POST',
+            body: formData
+        });
+        
+        clearInterval(progressInterval);
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            progressFill.style.width = '100%';
+            progressText.textContent = '上传成功！';
+            
+            setTimeout(() => {
+                uploadProgress.style.display = 'none';
+                loadKnowledgeList();
+            }, 1500);
+        } else {
+            throw new Error(data.error);
+        }
+        
+    } catch (error) {
+        progressText.textContent = '上传失败: ' + error.message;
+        progressFill.style.backgroundColor = '#ef4444';
+        
+        setTimeout(() => {
+            uploadProgress.style.display = 'none';
+        }, 3000);
+    }
+}
+
+// 加载知识库列表
+async function loadKnowledgeList() {
+    const documentsGrid = document.getElementById('documentsGrid');
+    
+    try {
+        const response = await fetch(`${API_BASE}/knowledge/${USER_ID}`);
+        const data = await response.json();
+        
+        if (data.success && data.data.length > 0) {
+            documentsGrid.innerHTML = data.data.map(doc => `
+                <div class="document-card">
+                    <div class="doc-icon">📄</div>
+                    <div class="doc-info">
+                        <div class="doc-name">${escapeHtml(doc.docName)}</div>
+                        <div class="doc-meta">
+                            ${doc.chunksCount} 个片段 · ${new Date(doc.uploadTime).toLocaleString()}
+                        </div>
+                    </div>
+                    <div class="doc-actions">
+                        <button class="delete-btn" onclick="deleteDocument('${escapeHtml(doc.docName)}')">
+                            删除
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        } else {
+            documentsGrid.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-icon">📭</div>
+                    <div class="empty-text">还没有上传文档</div>
+                </div>
+            `;
+        }
+        
+    } catch (error) {
+        console.error('加载知识库列表失败:', error);
+        documentsGrid.innerHTML = `
+            <div class="empty-state">
+                <div class="empty-icon">⚠️</div>
+                <div class="empty-text">加载失败，请确保服务器已启动</div>
+            </div>
+        `;
+    }
+}
+
+// 删除文档
+async function deleteDocument(docName) {
+    if (!confirm(`确定要删除文档 "${docName}" 吗？`)) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${API_BASE}/knowledge/${USER_ID}/${encodeURIComponent(docName)}`, {
+            method: 'DELETE'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            loadKnowledgeList();
+        } else {
+            alert('删除失败: ' + data.error);
+        }
+        
+    } catch (error) {
+        alert('删除失败: ' + error.message);
+    }
+}
+
+// 测试检索
+async function testSearch() {
+    const query = document.getElementById('testQuery').value.trim();
+    const topK = document.getElementById('topKSelect').value;
+    const searchResults = document.getElementById('searchResults');
+    
+    if (!query) {
+        alert('请输入查询内容');
+        return;
+    }
+    
+    searchResults.innerHTML = '<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-text">检索中...</div></div>';
+    
+    try {
+        const response = await fetch(`${API_BASE}/search`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                query,
+                userId: USER_ID,
+                topK: parseInt(topK)
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success && data.data.results.length > 0) {
+            searchResults.innerHTML = data.data.results.map((result, index) => `
+                <div class="result-card">
+                    <div class="result-header">
+                        <span class="result-source">${escapeHtml(result.metadata.docName)} - 片段 ${result.metadata.chunkIndex + 1}</span>
+                        <span class="result-score">相似度: ${(1 - result.distance).toFixed(3)}</span>
+                    </div>
+                    <div class="result-content">${escapeHtml(result.content)}</div>
+                </div>
+            `).join('');
+        } else {
+            searchResults.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-icon">🔍</div>
+                    <div class="empty-text">没有找到相关内容</div>
+                </div>
+            `;
+        }
+        
+    } catch (error) {
+        searchResults.innerHTML = `
+            <div class="empty-state">
+                <div class="empty-icon">⚠️</div>
+                <div class="empty-text">检索失败: ${error.message}</div>
+            </div>
+        `;
+    }
+}
+
+// 刷新知识库列表
+function refreshKnowledgeList() {
+    loadKnowledgeList();
+}
+
+// HTML转义
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+</script>
+</body>
+</html>

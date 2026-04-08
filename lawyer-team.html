@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>律师团队 - 判例寻踪</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- 引入必要的库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.4.2/mammoth.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    <!-- Markdown渲染 -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- PDF导出 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</head>
+<body>
+<div class="lawyer-team-page">
+    <div class="lawyer-team-page-header">
+        <button class="back-btn" onclick="window.history.back()">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path d="M19 12H5M12 19l-7-7 7-7" stroke-width="2"/>
+            </svg>
+            返回
+        </button>
+        <h2>👔 律师团队</h2>
+        <div class="header-spacer"></div>
+    </div>
+    
+    <div class="lawyer-team-page-body">
+        <!-- 左侧：聊天区域 -->
+        <div class="lawyer-chat-section">
+            <div class="lawyer-chat-header">
+                <h3>💬 律师团队咨询</h3>
+                <p class="lawyer-chat-hint">向律师团队提出您的法律问题，多位律师将为您提供不同角度的分析</p>
+                <button onclick="clearLawyerChat()" style="margin-top: 8px; padding: 4px 12px; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 6px; color: #ef4444; font-size: 12px; cursor: pointer;">清空聊天</button>
+            </div>
+            
+            <div class="lawyer-messages-container" id="lawyerMessagesContainer">
+                <div class="lawyer-empty-chat" id="lawyerEmptyChat">
+                    <div class="empty-chat-icon">👨‍⚖️</div>
+                    <div class="empty-chat-text">开始咨询律师团队</div>
+                    <div class="empty-chat-hint">在下方输入您的法律问题</div>
+                </div>
+            </div>
+            
+            <div class="lawyer-input-area">
+                <!-- 文件预览区域 -->
+                <div class="lawyer-preview-container" id="lawyerPreviewContainer"></div>
+                
+                <div class="lawyer-input-wrapper">
+                    <textarea 
+                        id="lawyerMessageInput" 
+                        placeholder="输入您的法律问题..." 
+                        rows="1"
+                    ></textarea>
+                    
+                    <div class="lawyer-input-actions">
+                        <!-- 上传图片 -->
+                        <label class="lawyer-action-btn" title="上传图片">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                                <circle cx="8.5" cy="8.5" r="1.5"/>
+                                <polyline points="21,15 16,10 5,21"/>
+                            </svg>
+                            <input type="file" id="lawyerImageInput" accept="image/*" multiple style="display: none;">
+                        </label>
+                        
+                        <!-- 上传文件 -->
+                        <label class="lawyer-action-btn" title="上传文件">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                                <polyline points="14,2 14,8 20,8"/>
+                                <line x1="16" y1="13" x2="8" y2="13"/>
+                                <line x1="16" y1="17" x2="8" y2="17"/>
+                            </svg>
+                            <input type="file" id="lawyerFileInput" accept=".txt,.pdf,.doc,.docx" multiple style="display: none;">
+                        </label>
+                        
+                        <!-- 发送按钮 -->
+                        <button id="lawyerSendBtn" class="lawyer-send-btn">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" stroke-width="2"/>
+                            </svg>
+                            发送
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 右侧：律师管理 -->
+        <div class="lawyer-management-section">
+            <div class="lawyer-management-header">
+                <h3>👔 律师团队管理</h3>
+                <button class="add-lawyer-page-btn" id="addLawyerBtn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M12 5v14M5 12h14" stroke-width="2"/>
+                    </svg>
+                    添加律师
+                </button>
+            </div>
+            
+            <div class="lawyers-grid" id="lawyersGrid">
+                <!-- 律师卡片会动态添加在这里 -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 文档编辑器侧边栏 -->
+<aside class="editor-sidebar" id="lawyerEditorSidebar">
+    <div class="editor-header">
+        <h3>文档编辑器</h3>
+        <div class="editor-actions">
+            <button class="editor-btn" id="lawyerSaveDocBtn" title="保存为DOC">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                    <polyline points="14,2 14,8 20,8"/>
+                </svg>
+                DOC
+            </button>
+            <button class="editor-btn" id="lawyerSavePdfBtn" title="保存为PDF">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                    <polyline points="14,2 14,8 20,8"/>
+                    <line x1="10" y1="12" x2="14" y2="12"/>
+                    <line x1="10" y1="16" x2="14" y2="16"/>
+                </svg>
+                PDF
+            </button>
+            <button class="editor-btn clear-btn" id="lawyerClearEditorBtn" title="清空内容">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <polyline points="3,6 5,6 21,6"/>
+                    <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                </svg>
+                清空
+            </button>
+            <button class="editor-btn close-btn" id="lawyerCloseEditorBtn" title="关闭">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+    <div class="editor-content" id="lawyerEditorContent" contenteditable="true">
+        <!-- 可编辑内容区域 -->
+    </div>
+</aside>
+
+<!-- 添加/编辑律师弹窗 -->
+<div class="lawyer-modal-overlay" id="lawyerModal">
+    <div class="lawyer-modal">
+        <div class="lawyer-modal-header">
+            <h3 id="lawyerModalTitle">添加律师</h3>
+            <button class="lawyer-modal-close" id="closeLawyerModal">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M18 6L6 18M6 6l12 12" stroke-width="2"/>
+                </svg>
+            </button>
+        </div>
+        
+        <div class="lawyer-modal-body">
+            <div class="lawyer-form-group">
+                <label>律师名称 <span class="required">*</span></label>
+                <input type="text" id="lawyerName" placeholder="例如：张律师" maxlength="20">
+            </div>
+            
+            <div class="lawyer-form-group">
+                <label>性格特点 <span class="required">*</span></label>
+                <select id="lawyerPersonality">
+                    <option value="严谨">严谨 - 注重细节，分析周全</option>
+                    <option value="激进">激进 - 敢于冒险，主张强硬</option>
+                    <option value="保守">保守 - 稳健谨慎，规避风险</option>
+                    <option value="温和">温和 - 调解优先，化解矛盾</option>
+                    <option value="务实">务实 - 讲究实效，追求结果</option>
+                    <option value="创新">创新 - 思维活跃，独辟蹊径</option>
+                    <option value="谨慎">谨慎 - 风险意识强，细致入微</option>
+                    <option value="果断">果断 - 决策迅速，行动力强</option>
+                </select>
+            </div>
+            
+            <div class="lawyer-form-group">
+                <label>专业领域（最多选3个）<span class="required">*</span></label>
+                <div class="focus-areas-grid" id="focusAreas">
+                    <label class="focus-checkbox-item">
+                        <input type="checkbox" value="合同纠纷">
+                        <span>合同纠纷</span>
+                    </label>
+                    <label class="focus-checkbox-item">
+                        <input type="checkbox" value="劳动争议">
+                        <span>劳动争议</span>
+                    </label>
+                    <label class="focus-checkbox-item">
+                        <input type="checkbox" value="知识产权">
+                        <span>知识产权</span>
+                    </label>
+                    <label class="focus-checkbox-item">
+                        <input type="checkbox" value="刑事辩护">
+                        <span>刑事辩护</span>
+                    </label>
+                    <label class="focus-checkbox-item">
+                        <input type="checkbox" value="婚姻家庭">
+                        <span>婚姻家庭</span>
+                    </label>
+                    <label class="focus-checkbox-item">
+                        <input type="checkbox" value="房地产法">
+                        <span>房地产法</span>
+                    </label>
+                    <label class="focus-checkbox-item">
+                        <input type="checkbox" value="公司法务">
+                        <span>公司法务</span>
+                    </label>
+                    <label class="focus-checkbox-item">
+                        <input type="checkbox" value="行政诉讼">
+                        <span>行政诉讼</span>
+                    </label>
+                </div>
+            </div>
+            
+            <div class="lawyer-form-group">
+                <label>分析风格</label>
+                <select id="lawyerStyle">
+                    <option value="详细全面">详细全面 - 深入分析每个细节</option>
+                    <option value="简洁精要">简洁精要 - 抓住核心要点</option>
+                    <option value="注重风险">注重风险 - 强调风险提示</option>
+                    <option value="注重实操">注重实操 - 提供具体行动建议</option>
+                    <option value="批判性强">批判性强 - 多角度质疑和论证</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="lawyer-modal-footer">
+            <button class="lawyer-btn cancel" id="cancelLawyerBtn">取消</button>
+            <button class="lawyer-btn save" id="saveLawyerBtn">保存</button>
+        </div>
+    </div>
+</div>
+
+<script src="lawyer-team.js"></script>
+</body>
+</html>

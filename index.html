@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>判例寻踪 · 类案分析助手</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- 引入必要的库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.4.2/mammoth.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <!-- Markdown渲染 -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- Three.js for 3D Court Scene -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+    <script>
+        // OrbitControls 内联代码
+        // 简化版OrbitControls实现
+        if (typeof THREE !== 'undefined' && typeof OrbitControls === 'undefined') {
+            class OrbitControls extends THREE.EventDispatcher {
+                constructor(object, domElement) {
+                    super();
+                    this.object = object;
+                    this.domElement = domElement;
+                    this.enabled = true;
+                    this.target = new THREE.Vector3();
+                    this.minDistance = 0;
+                    this.maxDistance = Infinity;
+                    this.minZoom = 0;
+                    this.maxZoom = Infinity;
+                    this.minPolarAngle = 0;
+                    this.maxPolarAngle = Math.PI;
+                    this.minAzimuthAngle = -Infinity;
+                    this.maxAzimuthAngle = Infinity;
+                    this.enableDamping = false;
+                    this.dampingFactor = 0.05;
+                    this.enableZoom = true;
+                    this.zoomSpeed = 1.0;
+                    this.enableRotate = true;
+                    this.rotateSpeed = 1.0;
+                    this.enablePan = true;
+                    this.panSpeed = 1.0;
+                    this.screenSpacePanning = true;
+                    this.keyPanSpeed = 7.0;
+                    this.autoRotate = false;
+                    this.autoRotateSpeed = 2.0;
+                    this.enableKeys = true;
+                    this.keys = { LEFT: 37, UP: 38, RIGHT: 39, BOTTOM: 40 };
+                    this.mouseButtons = { LEFT: 0, MIDDLE: 1, RIGHT: 2 };
+                    this.touches = { ONE: 0, TWO: 2 };
+                    
+                    this._panOffset = new THREE.Vector3();
+                    this._start = new THREE.Vector2();
+                    this._end = new THREE.Vector2();
+                    this._delta = new THREE.Vector2();
+                    this._spherical = new THREE.Spherical();
+                    this._sphericalDelta = new THREE.Spherical();
+                    
+                    this._panStart = new THREE.Vector2();
+                    this._panEnd = new THREE.Vector2();
+                    this._panDelta = new THREE.Vector2();
+                    
+                    this._state = 0;
+                    this._EPS = 0.000001;
+                    
+                    this._rotateStart = new THREE.Vector2();
+                    this._rotateEnd = new THREE.Vector2();
+                    this._rotateDelta = new THREE.Vector2();
+                    
+                    this._zoomStart = new THREE.Vector2();
+                    this._zoomEnd = new THREE.Vector2();
+                    this._zoomDelta = new THREE.Vector2();
+                    
+                    this._init();
+                }
+                
+                _init() {
+                    this.domElement.addEventListener('mousedown', (e) => this._onMouseDown(e), false);
+                    this.domElement.addEventListener('mousemove', (e) => this._onMouseMove(e), false);
+                    this.domElement.addEventListener('mouseup', (e) => this._onMouseUp(e), false);
+                    this.domElement.addEventListener('wheel', (e) => this._onMouseWheel(e), false);
+                    this.domElement.addEventListener('contextmenu', (e) => e.preventDefault(), false);
+                    
+                    this.update();
+                }
+                
+                update() {
+                    const offset = new THREE.Vector3();
+                    const quat = new THREE.Quaternion().setFromUnitVectors(this.object.up, new THREE.Vector3(0, 1, 0));
+                    const quatInverse = quat.clone().invert();
+                    
+                    offset.copy(this.object.position).sub(this.target);
+                    offset.applyQuaternion(quat);
+                    
+                    this._spherical.setFromVector3(offset);
+                    
+                    if (this.autoRotate && this._state === 0) {
+                        this._sphericalDelta.theta -= 2 * Math.PI / 60 / 60 * this.autoRotateSpeed;
+                    }
+                    
+                    this._spherical.theta += this._sphericalDelta.theta;
+                    this._spherical.phi += this._sphericalDelta.phi;
+                    
+                    this._spherical.theta = Math.max(this.minAzimuthAngle, Math.min(this.maxAzimuthAngle, this._spherical.theta));
+                    this._spherical.phi = Math.max(this.minPolarAngle, Math.min(this.maxPolarAngle, this._spherical.phi));
+                    
+                    this._spherical.radius = Math.max(this.minDistance, Math.min(this.maxDistance, this._spherical.radius));
+                    
+                    this.target.add(this._panOffset);
+                    
+                    offset.setFromSpherical(this._spherical);
+                    offset.applyQuaternion(quatInverse);
+                    
+                    this.object.position.copy(this.target).add(offset);
+                    this.object.lookAt(this.target);
+                    
+                    if (this.enableDamping) {
+                        this._sphericalDelta.theta *= (1 - this.dampingFactor);
+                        this._sphericalDelta.phi *= (1 - this.dampingFactor);
+                        this._panOffset.multiplyScalar(1 - this.dampingFactor);
+                    } else {
+                        this._sphericalDelta.set(0, 0, 0);
+                        this._panOffset.set(0, 0, 0);
+                    }
+                    
+                    return true;
+                }
+                
+                _onMouseDown(event) {
+                    event.preventDefault();
+                    
+                    if (event.button === 0) {
+                        this._state = 1; // ROTATE
+                        this._rotateStart.set(event.clientX, event.clientY);
+                    } else if (event.button === 2) {
+                        this._state = 2; // PAN
+                        this._panStart.set(event.clientX, event.clientY);
+                    }
+                }
+                
+                _onMouseMove(event) {
+                    if (this._state === 1) {
+                        this._rotateEnd.set(event.clientX, event.clientY);
+                        this._rotateDelta.subVectors(this._rotateEnd, this._rotateStart).multiplyScalar(this.rotateSpeed);
+                        
+                        this._sphericalDelta.theta -= 2 * Math.PI * this._rotateDelta.x / this.domElement.clientHeight;
+                        this._sphericalDelta.phi -= 2 * Math.PI * this._rotateDelta.y / this.domElement.clientHeight;
+                        
+                        this._rotateStart.copy(this._rotateEnd);
+                    } else if (this._state === 2) {
+                        this._panEnd.set(event.clientX, event.clientY);
+                        this._panDelta.subVectors(this._panEnd, this._panStart).multiplyScalar(this.panSpeed);
+                        
+                        const offset = new THREE.Vector3();
+                        offset.copy(this.object.position).sub(this.target);
+                        let targetDistance = offset.length();
+                        targetDistance *= Math.tan((this.object.fov / 2) * Math.PI / 180.0);
+                        
+                        const panLeft = new THREE.Vector3();
+                        panLeft.setFromMatrixColumn(this.object.matrix, 0);
+                        panLeft.multiplyScalar(-2 * this._panDelta.x * targetDistance / this.domElement.clientHeight);
+                        this._panOffset.add(panLeft);
+                        
+                        const panUp = new THREE.Vector3();
+                        panUp.setFromMatrixColumn(this.object.matrix, 1);
+                        panUp.multiplyScalar(2 * this._panDelta.y * targetDistance / this.domElement.clientHeight);
+                        this._panOffset.add(panUp);
+                        
+                        this._panStart.copy(this._panEnd);
+                    }
+                }
+                
+                _onMouseUp(event) {
+                    this._state = 0;
+                }
+                
+                _onMouseWheel(event) {
+                    event.preventDefault();
+                    
+                    if (event.deltaY < 0) {
+                        this._spherical.radius /= 1.1;
+                    } else if (event.deltaY > 0) {
+                        this._spherical.radius *= 1.1;
+                    }
+                }
+                
+                dispose() {
+                    this.domElement.removeEventListener('mousedown', this._onMouseDown, false);
+                    this.domElement.removeEventListener('mousemove', this._onMouseMove, false);
+                    this.domElement.removeEventListener('mouseup', this._onMouseUp, false);
+                    this.domElement.removeEventListener('wheel', this._onMouseWheel, false);
+                }
+            }
+            
+            window.OrbitControls = OrbitControls;
+        }
+    </script>
+</head>
+<body>
+<div class="app-container">
+    <!-- 左侧边栏 -->
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <span class="logo-icon">⚖️</span>
+                <span class="logo-text">判例寻踪</span>
+            </div>
+            <button class="new-chat-btn" id="newChatBtn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M12 5v14M5 12h14" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                新建对话
+            </button>
+        </div>
+        
+        <!-- 标签页切换 -->
+        <div class="sidebar-tabs">
+            <button class="sidebar-tab active" data-tab="chat">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+                </svg>
+                对话
+            </button>
+            <button class="sidebar-tab" data-tab="bookshelf">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
+                </svg>
+                书架
+            </button>
+        </div>
+        
+        <!-- 对话历史 -->
+        <div class="chat-history" id="chatHistory">
+            <!-- 历史对话列表 -->
+        </div>
+        
+        <!-- 书架 -->
+        <div class="bookshelf-section" id="bookshelfSection" style="display: none;">
+            <div class="bookshelf-header">
+                <span>我的书籍</span>
+                <label class="upload-book-btn" title="上传书籍">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M12 5v14M5 12h14" stroke-width="2"/>
+                    </svg>
+                    <input type="file" id="bookUploadInput" accept=".txt,.pdf,.doc,.docx" style="display: none;">
+                </label>
+            </div>
+            <div class="bookshelf-grid" id="bookshelfGrid">
+                <!-- 书籍会动态添加到这里 -->
+            </div>
+        </div>
+        <div class="sidebar-footer">
+            <div class="user-info">
+                <div class="user-avatar">U</div>
+                <span class="user-name">用户</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="main-content">
+        <!-- 顶部导航 -->
+        <header class="main-header">
+            <button class="menu-toggle" id="menuToggle">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M3 12h18M3 6h18M3 18h18" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+            </button>
+            <h1 class="page-title">判例寻踪 · 类案分析助手</h1>
+            <div class="header-actions">
+                <button class="icon-btn" onclick="window.location.href='knowledge.html'" title="知识库">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
+                    </svg>
+                </button>
+                <button class="icon-btn lawyer-team-btn" id="lawyerTeamBtn" title="律师团队">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                        <circle cx="9" cy="7" r="4"/>
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- 内容区域 -->
+        <div class="content-area" id="contentArea">
+            <!-- 欢迎页面 -->
+            <div class="welcome-section" id="welcomeSection">
+                <div class="welcome-content">
+                    <h2 class="welcome-title">欢迎使用判例寻踪</h2>
+                    <p class="welcome-desc">智能法律助手，为您提供专业的案例分析、模拟开庭等服务</p>
+
+                    <!-- 法律新闻 -->
+                    <div class="news-section">
+                        <h3 class="section-title">法律动态</h3>
+                        <div class="news-grid" id="newsGrid">
+                            <div class="news-card">
+                                <div class="news-date">2026-04-01</div>
+                                <div class="news-title">最高人民法院发布关于合同纠纷案件的最新司法解释</div>
+                                <div class="news-summary">明确了买卖合同纠纷中违约责任的认定标准...</div>
+                            </div>
+                            <div class="news-card">
+                                <div class="news-date">2026-03-28</div>
+                                <div class="news-title">智能法律服务助力司法效率提升</div>
+                                <div class="news-summary">AI技术在法律领域的应用日益广泛...</div>
+                            </div>
+                            <div class="news-card">
+                                <div class="news-date">2026-03-25</div>
+                                <div class="news-title">民法典实施后的典型案例分析</div>
+                                <div class="news-summary">解读民法典在司法实践中的具体应用...</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 功能卡片 -->
+                    <div class="features-section">
+                        <h3 class="section-title">核心功能</h3>
+                        <div class="features-grid">
+                            <div class="feature-card" onclick="setQuickInput('模拟开庭')">
+                                <div class="feature-icon">⚖️</div>
+                                <div class="feature-title">模拟开庭</div>
+                                <div class="feature-desc">AI模拟真实庭审辩论</div>
+                            </div>
+                            <div class="feature-card" onclick="test3DCourt()">
+                                <div class="feature-icon">🏛️</div>
+                                <div class="feature-title">测试3D法庭</div>
+                                <div class="feature-desc">测试3D场景渲染</div>
+                            </div>
+                            <div class="feature-card" onclick="setQuickInput('案例分析')">
+                                <div class="feature-icon">📋</div>
+                                <div class="feature-title">案例分析</div>
+                                <div class="feature-desc">智能检索相似案例</div>
+                            </div>
+                            <div class="feature-card" onclick="setQuickInput('法律咨询')">
+                                <div class="feature-icon">💬</div>
+                                <div class="feature-title">法律咨询</div>
+                                <div class="feature-desc">专业法律问题解答</div>
+                            </div>
+                            <div class="feature-card" onclick="setQuickInput('文书生成')">
+                                <div class="feature-icon">📝</div>
+                                <div class="feature-title">文书生成</div>
+                                <div class="feature-desc">自动生成法律文书</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 对话区域 -->
+            <div class="chat-section" id="chatSection" style="display: none;">
+                <div class="messages-container" id="messagesContainer">
+                    <!-- 消息会动态添加到这里 -->
+                </div>
+            </div>
+            
+            <!-- 书籍阅读区域 -->
+            <div class="book-reader-section" id="bookReaderSection" style="display: none;">
+                <div class="book-reader-header">
+                    <button class="back-to-bookshelf-btn" id="backToBookshelfBtn">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M19 12H5M12 19l-7-7 7-7" stroke-width="2"/>
+                        </svg>
+                        返回书架
+                    </button>
+                    <h2 class="book-title" id="currentBookTitle">书籍标题</h2>
+                    <button class="generate-analysis-btn" id="generateAnalysisBtn">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <circle cx="12" cy="12" r="10"/>
+                            <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                        生成AI解析
+                    </button>
+                </div>
+                <div class="book-reader-container">
+                    <!-- 左侧：书籍原文 -->
+                    <div class="book-original-panel">
+                        <div class="panel-header">
+                            <span>📖 原文</span>
+                        </div>
+                        <div class="book-content" id="bookContent">
+                            <!-- 书籍原文内容 -->
+                        </div>
+                    </div>
+                    
+                    <!-- 右侧：AI解析（气泡形式） -->
+                    <div class="book-analysis-panel">
+                        <div class="panel-header">
+                            <span>🤖 AI 解析</span>
+                        </div>
+                        <div class="analysis-bubbles" id="analysisBubbles">
+                            <!-- AI解析气泡会动态添加在这里 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 输入区域 -->
+        <div class="input-section">
+            <div class="input-container">
+                <!-- 功能工具栏 -->
+                <div class="toolbar" id="mainToolbar">
+                    <button class="toolbar-btn" id="btnTemplate" title="法律文书模板">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                            <polyline points="14,2 14,8 20,8"/>
+                            <line x1="16" y1="13" x2="8" y2="13"/>
+                            <line x1="16" y1="17" x2="8" y2="17"/>
+                            <line x1="10" y1="9" x2="8" y2="9"/>
+                        </svg>
+                        <span>文书模板</span>
+                    </button>
+                    <button class="toolbar-btn" id="btnFlowchart" title="绘制流程图">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <rect x="3" y="3" width="7" height="7" rx="1"/>
+                            <rect x="14" y="3" width="7" height="7" rx="1"/>
+                            <rect x="8" y="14" width="8" height="7" rx="1"/>
+                            <path d="M6.5 10v2.5h5m5-2.5v2.5h-5m0 0V14"/>
+                        </svg>
+                        <span>流程图</span>
+                    </button>
+                    <button class="toolbar-btn" id="btnContractRisk" title="合同风险点提示系统">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                        <span>合同审查</span>
+                    </button>
+                    <button class="toolbar-btn" id="btnCalculator" title="法律计算器">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <rect x="4" y="2" width="16" height="20" rx="2"/>
+                            <line x1="8" y1="6" x2="16" y2="6"/>
+                            <line x1="8" y1="10" x2="8" y2="10.01"/>
+                            <line x1="12" y1="10" x2="12" y2="10.01"/>
+                            <line x1="16" y1="10" x2="16" y2="10.01"/>
+                            <line x1="8" y1="14" x2="8" y2="14.01"/>
+                            <line x1="12" y1="14" x2="12" y2="14.01"/>
+                            <line x1="16" y1="14" x2="16" y2="14.01"/>
+                            <line x1="8" y1="18" x2="8" y2="18.01"/>
+                            <line x1="12" y1="18" x2="12" y2="18.01"/>
+                            <line x1="16" y1="18" x2="16" y2="18.01"/>
+                        </svg>
+                        <span>计算器</span>
+                    </button>
+                    <button class="toolbar-btn" id="btnDatabase" title="专业法律数据库">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+                            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+                        </svg>
+                        <span>法律数据库</span>
+                    </button>
+                </div>
+                
+                <div class="input-wrapper">
+                    <!-- 图片预览区域 -->
+                    <div class="preview-container" id="previewContainer"></div>
+
+                    <textarea
+                            class="message-input"
+                            id="messageInput"
+                            placeholder="输入案情描述或法律问题..."
+                            rows="1"
+                    ></textarea>
+                    <div class="input-actions">
+                        <!-- 上传图片 -->
+                        <label class="action-btn" title="上传图片">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                                <circle cx="8.5" cy="8.5" r="1.5"/>
+                                <polyline points="21,15 16,10 5,21"/>
+                            </svg>
+                            <input type="file" id="imageInput" accept="image/*" multiple style="display: none;">
+                        </label>
+
+                        <!-- 上传文件 -->
+                        <label class="action-btn" title="上传文件">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                                <polyline points="14,2 14,8 20,8"/>
+                                <line x1="16" y1="13" x2="8" y2="13"/>
+                                <line x1="16" y1="17" x2="8" y2="17"/>
+                            </svg>
+                            <input type="file" id="fileInput" accept=".txt,.pdf,.doc,.docx" multiple style="display: none;">
+                        </label>
+
+                        <!-- 发送按钮 -->
+                        <button class="send-btn" id="sendBtn">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" stroke-width="2"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="input-hint">
+                    <span id="processingStatus"></span>
+                    <span>按 Enter 发送，Shift + Enter 换行</span>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 文档编辑器侧边栏 -->
+    <aside class="editor-sidebar" id="editorSidebar">
+        <div class="editor-header">
+            <h3>文档编辑器</h3>
+            <div class="editor-actions">
+                <button class="editor-btn" id="saveDocBtn" title="保存为DOC">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                        <polyline points="14,2 14,8 20,8"/>
+                    </svg>
+                    DOC
+                </button>
+                <button class="editor-btn" id="savePdfBtn" title="保存为PDF">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                        <polyline points="14,2 14,8 20,8"/>
+                        <line x1="16" y1="13" x2="8" y2="13"/>
+                        <line x1="16" y1="17" x2="8" y2="17"/>
+                    </svg>
+                    PDF
+                </button>
+                <button class="editor-btn clear-btn" id="clearEditorBtn" title="清空内容">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <polyline points="3,6 5,6 21,6"/>
+                        <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                    </svg>
+                    清空
+                </button>
+                <button class="editor-btn close-btn" id="closeEditorBtn" title="关闭">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <div class="editor-content" id="editorContent" contenteditable="true">
+            <!-- 可编辑内容区域 -->
+        </div>
+    </aside>
+
+    <!-- 分析结果侧边栏 -->
+    <aside class="analysis-sidebar" id="analysisSidebar">
+        <div class="analysis-header">
+            <h3>案件分析报告</h3>
+            <button class="editor-btn close-btn" id="closeAnalysisBtn" title="关闭">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+        <div class="analysis-content" id="analysisContent">
+            <!-- 胜率仪表盘 -->
+            <div class="chart-section">
+                <h4 class="chart-title">胜诉概率</h4>
+                <div id="winRateChart" class="chart-container"></div>
+            </div>
+
+            <!-- 五维雷达图 -->
+            <div class="chart-section">
+                <h4 class="chart-title">维度评分</h4>
+                <div id="radarChart" class="chart-container"></div>
+            </div>
+
+            <!-- 关键风险点 -->
+            <div class="chart-section">
+                <h4 class="chart-title">⚠️ 关键风险点</h4>
+                <div id="riskList" class="risk-list"></div>
+            </div>
+
+            <!-- 建议措施 -->
+            <div class="chart-section">
+                <h4 class="chart-title">✅ 建议措施</h4>
+                <div id="suggestionList" class="suggestion-list"></div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 知识图谱弹窗 -->
+    <div class="modal-overlay" id="graphModal">
+        <div class="modal-container">
+            <div class="modal-header">
+                <h3>📊 裁判规则知识图谱</h3>
+                <button class="editor-btn close-btn" id="closeGraphBtn" title="关闭">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="knowledgeGraph" class="graph-container"></div>
+            </div>
+            <div class="modal-legend">
+                <div class="legend-item">
+                    <span class="legend-line refine"></span>
+                    <span>细化补充</span>
+                </div>
+                <div class="legend-item">
+                    <span class="legend-line cooccur"></span>
+                    <span>常同时出现</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 陪审团弹窗 -->
+    <div class="modal-overlay" id="juryModal">
+        <div class="modal-container jury-modal">
+            <div class="modal-header">
+                <h3>👥 虚拟陪审团 · 法庭场景</h3>
+                <button class="editor-btn close-btn" id="closeJuryBtn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="jury-layout">
+                    <!-- 左侧：法庭场景 -->
+                    <div class="court-scene" id="courtScene">
+                        <div class="judge-bench">👨‍⚖️ 法官席</div>
+                        <div class="jury-box" id="juryBox">
+                            <!-- 动态生成陪审员座位 -->
+                        </div>
+                        <div class="audience">旁听席</div>
+                    </div>
+                    <!-- 右侧：详情卡片 -->
+                    <div class="jury-detail" id="juryDetail">
+                        <div class="jury-detail-placeholder">点击左侧任意陪审员查看详情</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3D 法庭场景弹窗 -->
+    <div class="modal-overlay" id="court3DModal">
+        <div class="modal-container court-3d-modal">
+            <div class="modal-header">
+                <h3>🏛️ 3D法庭场景漫游</h3>
+                <button class="editor-btn close-btn" id="closeCourt3DBtn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="modal-body court-3d-body">
+                <!-- 3D 场景容器 -->
+                <div id="court3DContainer"></div>
+                <!-- 操作提示 -->
+                <div class="court-3d-controls">
+                    <span>🖱️ 左键拖拽旋转 | 右键拖拽平移 | 滚轮缩放 | 点击人物查看发言</span>
+                    <span style="margin-left: 15px;">⌨️ WASD/方向键移动 | Q/E升降 | 数字键1-4切换视角</span>
+                </div>
+                <!-- 发言气泡 -->
+                <div id="speechBubble" class="speech-bubble">
+                    <div class="bubble-header">
+                        <span class="bubble-role" id="bubbleRole">法官</span>
+                        <button class="bubble-close" onclick="hideSpeechBubble()">×</button>
+                    </div>
+                    <div class="bubble-content" id="bubbleContent">
+                        发言内容将显示在这里...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- 律师团队弹窗 -->
+<div class="lawyer-team-modal" id="lawyerTeamModal">
+    <div class="lawyer-team-content">
+        <div class="lawyer-team-header">
+            <h3>👔 律师团队</h3>
+            <button class="close-lawyer-team-btn" id="closeLawyerTeamBtn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M18 6L6 18M6 6l12 12" stroke-width="2"/>
+                </svg>
+            </button>
+        </div>
+        <div class="lawyer-team-body">
+            <button class="add-lawyer-btn" id="addLawyerBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M12 5v14M5 12h14" stroke-width="2"/>
+                </svg>
+                添加律师智能体
+            </button>
+            <div class="lawyers-list" id="lawyersList">
+                <!-- 律师卡片会动态添加在这里 -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 添加律师弹窗 -->
+<div class="add-lawyer-modal" id="addLawyerModal">
+    <div class="add-lawyer-content">
+        <div class="add-lawyer-header">
+            <h3 id="lawyerModalTitle">添加律师</h3>
+            <button class="close-add-lawyer-btn" id="closeAddLawyerBtn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <path d="M18 6L6 18M6 6l12 12" stroke-width="2"/>
+                </svg>
+            </button>
+        </div>
+        <div class="add-lawyer-body">
+            <div class="form-group">
+                <label>律师名称</label>
+                <input type="text" id="lawyerName" placeholder="例如：张律师" maxlength="20">
+            </div>
+            <div class="form-group">
+                <label>性格特点</label>
+                <select id="lawyerPersonality">
+                    <option value="严谨">严谨</option>
+                    <option value="激进">激进</option>
+                    <option value="保守">保守</option>
+                    <option value="温和">温和</option>
+                    <option value="务实">务实</option>
+                    <option value="创新">创新</option>
+                    <option value="谨慎">谨慎</option>
+                    <option value="果断">果断</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>专业领域（最多3个）</label>
+                <div class="focus-areas" id="focusAreas">
+                    <label class="focus-checkbox">
+                        <input type="checkbox" value="合同纠纷">
+                        <span>合同纠纷</span>
+                    </label>
+                    <label class="focus-checkbox">
+                        <input type="checkbox" value="劳动争议">
+                        <span>劳动争议</span>
+                    </label>
+                    <label class="focus-checkbox">
+                        <input type="checkbox" value="知识产权">
+                        <span>知识产权</span>
+                    </label>
+                    <label class="focus-checkbox">
+                        <input type="checkbox" value="刑事辩护">
+                        <span>刑事辩护</span>
+                    </label>
+                    <label class="focus-checkbox">
+                        <input type="checkbox" value="婚姻家庭">
+                        <span>婚姻家庭</span>
+                    </label>
+                    <label class="focus-checkbox">
+                        <input type="checkbox" value="房地产法">
+                        <span>房地产法</span>
+                    </label>
+                    <label class="focus-checkbox">
+                        <input type="checkbox" value="公司法务">
+                        <span>公司法务</span>
+                    </label>
+                    <label class="focus-checkbox">
+                        <input type="checkbox" value="行政诉讼">
+                        <span>行政诉讼</span>
+                    </label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>分析风格</label>
+                <select id="lawyerStyle">
+                    <option value="详细全面">详细全面</option>
+                    <option value="简洁精要">简洁精要</option>
+                    <option value="注重风险">注重风险</option>
+                    <option value="注重实操">注重实操</option>
+                    <option value="批判性强">批判性强</option>
+                </select>
+            </div>
+        </div>
+        <div class="add-lawyer-footer">
+            <button class="cancel-btn" id="cancelLawyerBtn">取消</button>
+            <button class="save-btn" id="saveLawyerBtn">保存</button>
+        </div>
+    </div>
+</div>
+
+<script src="app.js"></script>
+
+<!-- 合同审查弹窗 -->
+<div class="modal-overlay" id="contractRiskModal">
+    <div class="modal-container tool-modal contract-modal">
+        <div class="modal-header">
+            <h3>⚠️ 合同风险点提示系统</h3>
+            <button class="editor-btn close-btn" id="closeContractRiskBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+        <div class="modal-body">
+            <div class="contract-upload-area" id="contractUploadArea">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" opacity="0.5">
+                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                    <polyline points="14,2 14,8 20,8"/>
+                </svg>
+                <p>拖拽合同文件到此处，或点击上传</p>
+                <span>支持 PDF、Word、TXT 格式</span>
+                <input type="file" id="contractFileInput" accept=".txt,.pdf,.doc,.docx" style="display: none;">
+            </div>
+            <div class="contract-risk-result" id="contractRiskResult" style="display: none;">
+                <div class="risk-summary">
+                    <div class="risk-stat high"><span class="stat-num" id="highRiskCount">0</span><span>高风险</span></div>
+                    <div class="risk-stat medium"><span class="stat-num" id="mediumRiskCount">0</span><span>中风险</span></div>
+                    <div class="risk-stat low"><span class="stat-num" id="lowRiskCount">0</span><span>低风险</span></div>
+                </div>
+                <div class="risk-checklist" id="riskChecklist">
+                    <!-- 风险点列表 -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 计算器弹窗 -->
+<div class="modal-overlay" id="calculatorModal">
+    <div class="modal-container tool-modal calculator-modal">
+        <div class="modal-header">
+            <h3>🔢 法律计算器</h3>
+            <button class="editor-btn close-btn" id="closeCalculatorBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+        <div class="modal-body">
+            <div class="calculator-types" id="calculatorTypes">
+                <div class="calc-type-card" data-type="litigation">
+                    <div class="calc-icon">💰</div>
+                    <div class="calc-name">诉讼费用计算器</div>
+                    <div class="calc-desc">诉讼费、律师费、保全费、仲裁费</div>
+                </div>
+                <div class="calc-type-card" data-type="interest">
+                    <div class="calc-icon">📈</div>
+                    <div class="calc-name">利息违约金计算器</div>
+                    <div class="calc-desc">LPR、贷款利率、分段计息</div>
+                </div>
+                <div class="calc-type-card" data-type="personal-injury">
+                    <div class="calc-icon">🏥</div>
+                    <div class="calc-name">人身损害赔偿计算器</div>
+                    <div class="calc-desc">医疗费、误工费、残疾赔偿金</div>
+                </div>
+                <div class="calc-type-card" data-type="work-injury">
+                    <div class="calc-icon">工伤</div>
+                    <div class="calc-name">工伤赔偿计算器</div>
+                    <div class="calc-desc">全国标准、分项赔偿明细</div>
+                </div>
+            </div>
+            <div class="calculator-form" id="calculatorForm" style="display: none;">
+                <!-- 动态生成表单 -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 法律数据库弹窗 -->
+<div class="modal-overlay" id="databaseModal">
+    <div class="modal-container tool-modal database-modal">
+        <div class="modal-header">
+            <h3>📚 专业法律数据库</h3>
+            <button class="editor-btn close-btn" id="closeDatabaseBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+        <div class="modal-body database-body">
+            <div class="database-tabs">
+                <button class="db-tab active" onclick="switchDbSource(0)">国家法律法规数据库</button>
+                <button class="db-tab" onclick="switchDbSource(1)">北大法宝</button>
+                <button class="db-tab" onclick="switchDbSource(2)">威科先行</button>
+            </div>
+            <div class="database-iframe-container">
+                <iframe id="dbIframe" src="https://flk.npc.gov.cn/" frameborder="0"></iframe>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 流程图弹窗 -->
+<div class="modal-overlay" id="flowchartModal">
+    <div class="modal-container tool-modal flowchart-modal">
+        <div class="modal-header">
+            <h3>📊 流程图绘制</h3>
+            <button class="editor-btn close-btn" id="closeFlowchartBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+        <div class="modal-body flowchart-body">
+            <!-- 左侧历史记录 -->
+            <div class="flowchart-sidebar">
+                <div class="flowchart-history-header">📁 我的流程图</div>
+                <div class="flowchart-history-list" id="flowchartHistoryList">
+                    <!-- 历史流程图列表 -->
+                </div>
+            </div>
+            
+            <!-- 主编辑区域 -->
+            <div class="flowchart-main">
+                <!-- 工具栏 -->
+                <div class="flowchart-toolbar">
+                    <div class="flowchart-toolbar-group">
+                        <button class="toolbar-btn-icon" id="fcNewBtn" title="新建流程图">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M12 5v14M5 12h14"/>
+                            </svg>
+                        </button>
+                        <button class="toolbar-btn-icon" id="fcSaveBtn" title="保存">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/>
+                                <polyline points="17,21 17,13 7,13 7,21"/>
+                                <polyline points="7,3 7,8 15,8"/>
+                            </svg>
+                        </button>
+                    </div>
+                    
+                    <div class="flowchart-toolbar-group">
+                        <button class="toolbar-btn-icon active" id="fcSelectBtn" title="选择工具">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/>
+                            </svg>
+                        </button>
+                        <button class="toolbar-btn-icon" id="fcLineBtn" title="连接线">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <line x1="5" y1="12" x2="19" y2="12"/>
+                                <polyline points="15,8 19,12 15,16"/>
+                            </svg>
+                        </button>
+                    </div>
+                    
+                    <div class="flowchart-toolbar-group">
+                        <button class="toolbar-btn-icon" id="fcRectBtn" title="矩形 - 过程">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <rect x="3" y="6" width="18" height="12" rx="2"/>
+                            </svg>
+                        </button>
+                        <button class="toolbar-btn-icon" id="fcDiamondBtn" title="菱形 - 判断">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M12 2l10 10-10 10L2 12z"/>
+                            </svg>
+                        </button>
+                        <button class="toolbar-btn-icon" id="fcCircleBtn" title="圆形 - 连接点">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <circle cx="12" cy="12" r="10"/>
+                            </svg>
+                        </button>
+                        <button class="toolbar-btn-icon" id="fcRoundedRectBtn" title="圆角矩形 - 开始/结束">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <rect x="3" y="6" width="18" height="12" rx="6"/>
+                            </svg>
+                        </button>
+                        <button class="toolbar-btn-icon" id="fcParallelogramBtn" title="平行四边形 - 输入/输出">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M7 6l-4 12h14l4-12H7z"/>
+                            </svg>
+                        </button>
+                    </div>
+                    
+                    <div class="flowchart-toolbar-group">
+                        <button class="toolbar-btn-icon" id="fcDeleteBtn" title="删除 (Delete)">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <polyline points="3,6 5,6 21,6"/>
+                                <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                            </svg>
+                        </button>
+                        <button class="toolbar-btn-icon" id="fcClearBtn" title="清空画布">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                                <line x1="9" y1="9" x2="15" y2="15"/>
+                                <line x1="15" y1="9" x2="9" y2="15"/>
+                            </svg>
+                        </button>
+                    </div>
+                    
+                    <div class="flowchart-toolbar-group">
+                        <button class="toolbar-btn-icon" id="fcZoomInBtn" title="放大 (Ctrl+滚轮)">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <circle cx="11" cy="11" r="8"/>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                                <line x1="11" y1="8" x2="11" y2="14"/>
+                                <line x1="8" y1="11" x2="14" y2="11"/>
+                            </svg>
+                        </button>
+                        <button class="toolbar-btn-icon" id="fcZoomOutBtn" title="缩小 (Ctrl+滚轮)">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <circle cx="11" cy="11" r="8"/>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                                <line x1="8" y1="11" x2="14" y2="11"/>
+                            </svg>
+                        </button>
+                    </div>
+                    
+                    <div class="flowchart-toolbar-group">
+                        <button class="toolbar-btn-icon" id="fcExportBtn" title="导出为PNG">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                                <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+                                <polyline points="7,10 12,15 17,10"/>
+                                <line x1="12" y1="15" x2="12" y2="3"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- 画布区域 -->
+                <div class="flowchart-canvas-container" id="flowchartCanvasContainer">
+                    <canvas class="flowchart-canvas-grid" id="flowchartGridCanvas"></canvas>
+                    <canvas class="flowchart-canvas" id="flowchartCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 文书模板弹窗 -->
+<div class="modal-overlay" id="templateModal">
+    <div class="modal-container tool-modal template-modal">
+        <div class="modal-header">
+            <h3>📝 法律文书模板库</h3>
+            <button class="editor-btn close-btn" id="closeTemplateBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                    <line x1="18" y1="6" x2="6" y2="18"/>
+                    <line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+        <div class="modal-body template-body">
+            <div class="template-list" id="templateList">
+                <!-- 模板列表 -->
+            </div>
+            <div class="template-editor" id="templateEditor" style="display: none;">
+                <div class="template-editor-header">
+                    <button class="back-btn" onclick="backToTemplateList()">← 返回列表</button>
+                    <h4 id="templateTitle">文书标题</h4>
+                    <div class="template-actions">
+                        <button class="template-action-btn" onclick="downloadTemplate('txt')">保存为TXT</button>
+                        <button class="template-action-btn primary" onclick="downloadTemplate('doc')">保存为DOC</button>
+                    </div>
+                </div>
+                <div class="template-editor-main">
+                    <!-- 左侧：编辑器 -->
+                    <div class="template-content-wrapper">
+                        <div class="template-content" id="templateContent" contenteditable="true" spellcheck="false"></div>
+                    </div>
+                    <!-- 右侧：话术库 -->
+                    <div class="phrase-library" id="phraseLibrary">
+                        <div class="phrase-library-header">
+                            <h3>📚 话术库</h3>
+                            <button class="phrase-toggle-btn" onclick="togglePhraseLibrary()" title="隐藏话术库">
+                                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                                    <path d="M6 12L10 8L6 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="phrase-search">
+                            <input type="text" id="phraseSearchInput" placeholder="搜索话术..." oninput="searchPhrases(this.value)">
+                        </div>
+                        <div class="phrase-category-tabs" id="phraseCategoryTabs">
+                            <!-- 分类标签会动态生成 -->
+                        </div>
+                        <div class="phrase-list" id="phraseList">
+                            <!-- 话术列表会动态生成 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="tools.js"></script>
+<script src="flowchart.js"></script>
+</body>
+</html>
